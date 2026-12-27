@@ -1,0 +1,91 @@
+// EventHub Prisma Schema
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  student
+  organizer
+  attendee
+}
+
+enum BookingStatus {
+  confirmed
+  cancelled
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  phone     String?
+  faculty   String?
+  bio       String?
+  role      String   @default("student")
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events   Event[]   @relation("OrganizerEvents")
+  bookings Booking[] @relation("UserBookings")
+
+  @@index([email])
+  @@map("users")
+}
+
+model Event {
+  id             String   @id @default(uuid())
+  title          String
+  image          String
+  description    String   @db.Text
+  date           String
+  time           String
+  location       String
+  category       String
+  price          Float    @default(0)
+  totalSeats     Int
+  availableSeats Int
+  featured       Boolean  @default(false)
+  organizerId    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organizer User      @relation("OrganizerEvents", fields: [organizerId], references: [id], onDelete: Cascade)
+  bookings  Booking[]
+
+  @@index([category])
+  @@index([organizerId])
+  @@map("events")
+}
+
+model Booking {
+  id            String   @id @default(uuid())
+  bookingRef    String   @unique
+  userId        String
+  eventId       String
+  ticketsCount  Int      @default(1)
+  totalAmount   Float    @default(0)
+  status        String   @default("confirmed")
+  bookingDate   String
+  customerName  String
+  customerEmail String
+  customerPhone String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user  User  @relation("UserBookings", fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([bookingRef])
+  @@map("bookings")
+}
