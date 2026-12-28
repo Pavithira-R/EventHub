@@ -1,37 +1,17 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest, UserRole } from '../types';
+import { verifyToken } from '../lib/token';
 import { AuthService } from '../services/authService';
 
 export const authMiddleware = {
   /**
-   * Require authentication: Extracts token from Authorization header or user header
+   * Require authentication: accepts only a valid token in the Authorization header
    */
   async requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const authHeader = req.headers.authorization;
-      const devUserId = req.headers['x-user-id'] as string;
-      const devUserEmail = req.headers['x-user-email'] as string;
-
-      let user = null;
-
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        const token = authHeader.substring(7);
-        // Format: eh_token_<id>_<base64Email>
-        const parts = token.split('_');
-        if (parts.length >= 3) {
-          const userId = parts[2];
-          user = await AuthService.findUserById(userId);
-        }
-      } else if (devUserId) {
-        user = await AuthService.findUserById(devUserId);
-      } else if (devUserEmail) {
-        user = await AuthService.findUserByEmail(devUserEmail);
-      }
-
-      // If still not found and in development mode, fallback to first student user in DB
-      if (!user) {
-        user = await AuthService.findUserByEmail('student@kln.ac.lk');
-      }
+      const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+      const userId = scheme === 'Bearer' && token ? verifyToken(token) : null;
+      const user = userId ? await AuthService.findUserById(userId) : null;
 
       if (!user) {
         res.status(401).json({

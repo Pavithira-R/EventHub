@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
+import { createToken } from '../lib/token';
 import { UserRole } from '../types';
 
 export interface RegisterDTO {
@@ -78,7 +79,7 @@ export const AuthService = {
       },
     });
 
-    const token = `eh_token_${newUser.id}_${Buffer.from(newUser.email).toString('base64')}`;
+    const token = createToken(newUser.id);
 
     return {
       user: this.getSafeUser(newUser),
@@ -99,7 +100,7 @@ export const AuthService = {
       throw { status: 401, message: 'Invalid email or password.' };
     }
 
-    const token = `eh_token_${user.id}_${Buffer.from(user.email).toString('base64')}`;
+    const token = createToken(user.id);
 
     return {
       user: this.getSafeUser(user),
