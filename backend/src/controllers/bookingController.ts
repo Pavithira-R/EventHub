@@ -3,9 +3,9 @@ import { BookingService } from '../services/bookingService';
 import { AuthenticatedRequest } from '../types';
 
 export const bookingController = {
-  getAllBookings(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async getAllBookings(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const bookings = BookingService.getAllBookings(req.user);
+      const bookings = await BookingService.getAllBookings(req.user);
       res.status(200).json({
         success: true,
         count: bookings.length,
@@ -16,9 +16,9 @@ export const bookingController = {
     }
   },
 
-  getBookingById(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async getBookingById(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
-      const booking = BookingService.getBookingById(req.params.id, req.user);
+      const booking = await BookingService.getBookingById(req.params.id, req.user);
       res.status(200).json({
         success: true,
         data: booking,
@@ -28,14 +28,14 @@ export const bookingController = {
     }
   },
 
-  createBooking(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async createBooking(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
 
-      const booking = BookingService.createBooking(req.body, req.user);
+      const booking = await BookingService.createBooking(req.body, req.user);
       res.status(201).json({
         success: true,
         message: 'Booking created successfully.',
@@ -46,14 +46,14 @@ export const bookingController = {
     }
   },
 
-  cancelBooking(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async cancelBooking(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
 
-      const booking = BookingService.cancelBooking(req.params.id, req.user);
+      const booking = await BookingService.cancelBooking(req.params.id, req.user);
       res.status(200).json({
         success: true,
         message: `Booking '${req.params.id}' cancelled successfully.`,

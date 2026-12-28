@@ -3,12 +3,12 @@ import { EventService } from '../services/eventService';
 import { AuthenticatedRequest } from '../types';
 
 export const eventController = {
-  getAllEvents(req: Request, res: Response, next: NextFunction): void {
+  async getAllEvents(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const search = req.query.search as string | undefined;
       const category = req.query.category as string | undefined;
 
-      const events = EventService.getAllEvents(search, category);
+      const events = await EventService.getAllEvents(search, category);
       res.status(200).json({
         success: true,
         count: events.length,
@@ -19,9 +19,9 @@ export const eventController = {
     }
   },
 
-  getEventById(req: Request, res: Response, next: NextFunction): void {
+  async getEventById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const event = EventService.getEventById(req.params.id);
+      const event = await EventService.getEventById(req.params.id);
       res.status(200).json({
         success: true,
         data: event,
@@ -31,14 +31,14 @@ export const eventController = {
     }
   },
 
-  createEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async createEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
 
-      const newEvent = EventService.createEvent(req.body, req.user);
+      const newEvent = await EventService.createEvent(req.body, req.user);
       res.status(201).json({
         success: true,
         message: 'Event created successfully.',
@@ -49,14 +49,14 @@ export const eventController = {
     }
   },
 
-  updateEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async updateEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
 
-      const updated = EventService.updateEvent(req.params.id, req.body, req.user);
+      const updated = await EventService.updateEvent(req.params.id, req.body, req.user);
       res.status(200).json({
         success: true,
         message: 'Event updated successfully.',
@@ -67,14 +67,14 @@ export const eventController = {
     }
   },
 
-  deleteEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async deleteEvent(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
 
-      EventService.deleteEvent(req.params.id, req.user);
+      await EventService.deleteEvent(req.params.id, req.user);
       res.status(200).json({
         success: true,
         message: `Event '${req.params.id}' deleted successfully.`,

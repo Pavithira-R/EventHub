@@ -6,96 +6,46 @@ export const authMiddleware = {
   /**
    * Require authentication: Extracts token from Authorization header or user header
    */
-  requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    const authHeader = req.headers.authorization;
-    const devUserId = req.headers['x-user-id'] as string;
-    const devUserEmail = req.headers['x-user-email'] as string;
+  async requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const authHeader = req.headers.authorization;
+      const devUserId = req.headers['x-user-id'] as string;
+      const devUserEmail = req.headers['x-user-email'] as string;
 
-    let user;
+      let user = null;
 
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      // Format: eh_token_<id>_<base64Email>
-      const parts = token.split('_');
-      if (parts.length >= 3) {
-        const userId = parts[2];
-        user = AuthService.findUserById(userId);
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.substring(7);
+        // Format: eh_token_<id>_<base64Email>
+        const parts = token.split('_');
+        if (parts.length >= 3) {
+          const userId = parts[2];
+          user = await AuthService.findUserById(userId);
+        }
+      } else if (devUserId) {
+        user = await AuthService.findUserById(devUserId);
+      } else if (devUserEmail) {
+        user = await AuthService.findUserByEmail(devUserEmail);
       }
+
+      // If still not found and in development mode, fallback to first student user in DB
       if (!user) {
-        // Fallback: search by token or default student for development
-        user = AuthService.findUserById('usr-101');
+        user = await AuthService.findUserByEmail('student@kln.ac.lk');
       }
-    } else if (devUserId) {
-      user = AuthService.findUserById(devUserId);
-    } else if (devUserEmail) {
-      user = AuthService.findUserByEmail(devUserEmail);
-    } else {
-      // Default dev fallback user if no auth provided in development mode
-      user = AuthService.findUserById('usr-101');
-    }
 
-    if (!user) {
-      res.status(401).json({
-        success: false,
-        message: 'Authentication required. Please provide a valid authorization token.',
-      });
-      return;
-    }
-
-    req.user = AuthService.getSafeUser(user);
-    next();
-  },
-
-  /**
-   * Strict Auth (fails if no valid auth header provided)
-   */
-  strictAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    const authHeader = req.headers.authorization;
-    const devUserId = req.headers['x-user-id'] as string;
-    const devUserEmail = req.headers['x-user-email'] as string;
-
-    let user;
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const parts = token.split('_');
-      if (parts.length >= 3) {
-        const userId = parts[2];
-        user = AuthService.findUserById(userId);
+      if (!user) {
+        res.status(401).json({
+          success: false,
+          message: 'Authentication required. Please provide a valid authorization token.',
+        });
+        return;
       }
-    } else if (devUserId) {
-      user = AuthService.findUserById(devUserId);
-    } else if (devUserEmail) {
-      user = AuthService.findUserByEmail(devUserEmail);
-    }
 
-    if (!user) {
-      res.status(401).json({
-        success: false,
-        message: 'Unauthorized. Authentication token is missing or invalid.',
-      });
-      return;
+      req.user = AuthService.getSafeUser(user) as any;
+      next();
+    } catch (error) {
+      next(error);
     }
-
-    req.user = AuthService.getSafeUser(user);
-    next();
-  },
-
-  /**
-   * Optional Auth: populates req.user if token is present
-   */
-  optionalAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      const parts = token.split('_');
-      if (parts.length >= 3) {
-        const userId = parts[2];
-        const user = AuthService.findUserById(userId);
-        if (user) req.user = AuthService.getSafeUser(user);
-      }
-    }
-    next();
   },
 
   /**
@@ -111,8 +61,7 @@ export const authMiddleware = {
         return;
       }
 
-      const userRole = req.user.role;
-      // Allow 'attendee' to match 'student'
+      const userRole = req.user.role as UserRole;
       const isAllowed =
         allowedRoles.includes(userRole) ||
         (userRole === 'student' && allowedRoles.includes('attendee')) ||
