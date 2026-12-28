@@ -92,7 +92,7 @@ export const BookingService = {
       throw { status: 400, message: 'Maximum 5 tickets allowed per reservation.' };
     }
 
-    // Execute atomic transaction to prevent race conditions during seat deduction
+    // Seats and booking are saved together, or not at all
     return prisma.$transaction(async (tx) => {
       const event = await tx.event.findUnique({
         where: { id: dto.eventId },
@@ -102,22 +102,27 @@ export const BookingService = {
         throw { status: 404, message: `Event '${dto.eventId}' not found.` };
       }
 
-      if (event.availableSeats < ticketsCount) {
-        throw {
-          status: 400,
-          message: `Not enough available seats. Only ${event.availableSeats} seat(s) remaining.`,
-        };
-      }
-
-      // 1. Deduct seats atomically
-      await tx.event.update({
-        where: { id: event.id },
+      // 1. Check and deduct seats in one statement, so simultaneous bookings
+      // cannot both take the same seat
+      const seatUpdate = await tx.event.updateMany({
+        where: { id: event.id, availableSeats: { gte: ticketsCount } },
         data: {
           availableSeats: {
             decrement: ticketsCount,
           },
         },
       });
+
+      if (seatUpdate.count === 0) {
+        const { availableSeats } = await tx.event.findUniqueOrThrow({
+          where: { id: event.id },
+          select: { availableSeats: true },
+        });
+        throw {
+          status: 400,
+          message: `Not enough available seats. Only ${availableSeats} seat(s) remaining.`,
+        };
+      }
 
       // 2. Generate Unique Booking Reference
       const randomRef = `EH-BK-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -184,16 +189,16 @@ export const BookingService = {
         throw { status: 403, message: 'You are not authorized to cancel this booking.' };
       }
 
-      if (booking.status === 'cancelled') {
+      // 1. Cancel only if not cancelled yet, so simultaneous requests cannot
+      // return the same seats twice
+      const statusUpdate = await tx.booking.updateMany({
+        where: { id: booking.id, status: { not: 'cancelled' } },
+        data: { status: 'cancelled' },
+      });
+
+      if (statusUpdate.count === 0) {
         throw { status: 400, message: 'This booking is already cancelled.' };
       }
-
-      // 1. Update booking status
-      const updatedBooking = await tx.booking.update({
-        where: { id: booking.id },
-        data: { status: 'cancelled' },
-        include: { event: true },
-      });
 
       // 2. Restore available seats to event
       await tx.event.update({
@@ -203,6 +208,11 @@ export const BookingService = {
             increment: booking.ticketsCount,
           },
         },
+      });
+
+      const updatedBooking = await tx.booking.findUniqueOrThrow({
+        where: { id: booking.id },
+        include: { event: true },
       });
 
       return {
