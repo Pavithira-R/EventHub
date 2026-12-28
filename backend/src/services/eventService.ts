@@ -1,7 +1,5 @@
-import { EventItem, SafeUser } from '../types';
-import { INITIAL_EVENTS } from '../data/mockData';
-
-let events: EventItem[] = [...INITIAL_EVENTS];
+import { prisma } from '../lib/prisma';
+import { SafeUser } from '../types';
 
 export interface CreateEventDTO {
   title: string;
@@ -18,103 +16,166 @@ export interface CreateEventDTO {
 }
 
 export const EventService = {
-  getAllEvents(search?: string, category?: string): EventItem[] {
-    let list = [...events];
+  async getAllEvents(search?: string, category?: string) {
+    const where: any = {};
 
     if (category && category.toLowerCase() !== 'all') {
-      list = list.filter((e) => e.category.toLowerCase() === category.toLowerCase());
+      where.category = {
+        equals: category,
+        mode: 'insensitive',
+      };
     }
 
     if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (e) =>
-          e.title.toLowerCase().includes(q) ||
-          e.location.toLowerCase().includes(q) ||
-          e.description.toLowerCase().includes(q) ||
-          e.organizerName.toLowerCase().includes(q)
-      );
+      const q = search.trim();
+      where.OR = [
+        { title: { contains: q, mode: 'insensitive' } },
+        { location: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+      ];
     }
 
-    return list;
+    const events = await prisma.event.findMany({
+      where,
+      include: {
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return events.map((e) => ({
+      ...e,
+      organizerName: e.organizer?.name || 'EventHub Organizer',
+    }));
   },
 
-  getEventById(id: string): EventItem {
-    const found = events.find((e) => e.id === id);
-    if (!found) {
+  async getEventById(id: string) {
+    const event = await prisma.event.findUnique({
+      where: { id },
+      include: {
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    if (!event) {
       throw { status: 404, message: `Event with ID '${id}' not found.` };
     }
-    return found;
+
+    return {
+      ...event,
+      organizerName: event.organizer?.name || 'EventHub Organizer',
+    };
   },
 
-  createEvent(dto: CreateEventDTO, organizer: SafeUser): EventItem {
-    const newEvent: EventItem = {
-      id: `evt-${Date.now().toString().slice(-5)}`,
-      title: dto.title.trim(),
-      description: dto.description.trim(),
-      category: dto.category.trim(),
-      date: dto.date.trim(),
-      time: dto.time.trim(),
-      location: dto.location.trim(),
-      price: typeof dto.price === 'number' ? dto.price : 0,
-      image:
-        dto.image ||
-        'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=800&q=80',
+  async createEvent(dto: CreateEventDTO, organizer: SafeUser) {
+    const total = Number(dto.totalSeats);
+    const avail = typeof dto.availableSeats === 'number' ? Number(dto.availableSeats) : total;
+    const priceVal = typeof dto.price === 'number' ? Number(dto.price) : 0;
+
+    const newEvent = await prisma.event.create({
+      data: {
+        title: dto.title.trim(),
+        description: dto.description.trim(),
+        category: dto.category.trim(),
+        date: dto.date.trim(),
+        time: dto.time.trim(),
+        location: dto.location.trim(),
+        price: priceVal,
+        image:
+          dto.image ||
+          'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=800&q=80',
+        totalSeats: total,
+        availableSeats: avail,
+        featured: !!dto.featured,
+        organizerId: organizer.id,
+      },
+      include: {
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
+
+    return {
+      ...newEvent,
       organizerName: organizer.name,
-      organizerId: organizer.id,
-      totalSeats: dto.totalSeats,
-      availableSeats: typeof dto.availableSeats === 'number' ? dto.availableSeats : dto.totalSeats,
-      featured: !!dto.featured,
-      createdAt: new Date().toISOString(),
     };
-
-    events = [newEvent, ...events];
-    return newEvent;
   },
 
-  updateEvent(id: string, updates: Partial<CreateEventDTO>, organizer: SafeUser): EventItem {
-    const index = events.findIndex((e) => e.id === id);
-    if (index === -1) {
+  async updateEvent(id: string, updates: Partial<CreateEventDTO>, organizer: SafeUser) {
+    const event = await prisma.event.findUnique({ where: { id } });
+    if (!event) {
       throw { status: 404, message: `Event with ID '${id}' not found.` };
     }
 
-    // Check organizer authorization (allow if organizerId matches or admin)
-    if (events[index].organizerId && events[index].organizerId !== organizer.id && organizer.role !== 'organizer') {
-      throw { status: 403, message: 'You are not authorized to update this event.' };
+    // Organizers may only change events they created
+    if (event.organizerId !== organizer.id) {
+      throw { status: 403, message: 'You can only update your own events.' };
     }
 
-    events[index] = {
-      ...events[index],
-      ...updates,
-      price: typeof updates.price === 'number' ? updates.price : events[index].price,
-      totalSeats: typeof updates.totalSeats === 'number' ? updates.totalSeats : events[index].totalSeats,
-      availableSeats: typeof updates.availableSeats === 'number' ? updates.availableSeats : events[index].availableSeats,
-    };
+    const updated = await prisma.event.update({
+      where: { id },
+      data: {
+        ...(updates.title && { title: updates.title.trim() }),
+        ...(updates.description && { description: updates.description.trim() }),
+        ...(updates.category && { category: updates.category.trim() }),
+        ...(updates.date && { date: updates.date.trim() }),
+        ...(updates.time && { time: updates.time.trim() }),
+        ...(updates.location && { location: updates.location.trim() }),
+        ...(updates.price !== undefined && { price: Number(updates.price) }),
+        ...(updates.image && { image: updates.image }),
+        ...(updates.totalSeats !== undefined && { totalSeats: Number(updates.totalSeats) }),
+        ...(updates.availableSeats !== undefined && { availableSeats: Number(updates.availableSeats) }),
+        ...(updates.featured !== undefined && { featured: updates.featured }),
+      },
+      include: {
+        organizer: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
+      },
+    });
 
-    return events[index];
+    return {
+      ...updated,
+      organizerName: updated.organizer?.name || organizer.name,
+    };
   },
 
-  deleteEvent(id: string, organizer: SafeUser): boolean {
-    const index = events.findIndex((e) => e.id === id);
-    if (index === -1) {
+  async deleteEvent(id: string, organizer: SafeUser) {
+    const event = await prisma.event.findUnique({ where: { id } });
+    if (!event) {
       throw { status: 404, message: `Event with ID '${id}' not found.` };
     }
 
-    if (events[index].organizerId && events[index].organizerId !== organizer.id && organizer.role !== 'organizer') {
-      throw { status: 403, message: 'You are not authorized to delete this event.' };
+    if (event.organizerId !== organizer.id) {
+      throw { status: 403, message: 'You can only delete your own events.' };
     }
 
-    events.splice(index, 1);
+    await prisma.event.delete({ where: { id } });
     return true;
-  },
-
-  adjustSeats(id: string, countChange: number): void {
-    const index = events.findIndex((e) => e.id === id);
-    if (index !== -1) {
-      events[index].availableSeats = Math.max(
-        0,
-        Math.min(events[index].totalSeats, events[index].availableSeats + countChange)
-      );
-    }
   },
 };

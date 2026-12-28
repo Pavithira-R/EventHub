@@ -3,9 +3,9 @@ import { AuthService } from '../services/authService';
 import { AuthenticatedRequest } from '../types';
 
 export const authController = {
-  register(req: Request, res: Response, next: NextFunction): void {
+  async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = AuthService.register(req.body);
+      const result = await AuthService.register(req.body);
       res.status(201).json({
         success: true,
         message: 'Account registered successfully.',
@@ -16,9 +16,9 @@ export const authController = {
     }
   },
 
-  login(req: Request, res: Response, next: NextFunction): void {
+  async login(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = AuthService.login(req.body);
+      const result = await AuthService.login(req.body);
       res.status(200).json({
         success: true,
         message: 'Signed in successfully.',
@@ -29,7 +29,7 @@ export const authController = {
     }
   },
 
-  getProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async getProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
@@ -44,13 +44,13 @@ export const authController = {
     }
   },
 
-  updateProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  async updateProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
     try {
       if (!req.user) {
         res.status(401).json({ success: false, message: 'Authentication required.' });
         return;
       }
-      const updated = AuthService.updateProfile(req.user.id, req.body);
+      const updated = await AuthService.updateProfile(req.user.id, req.body);
       res.status(200).json({
         success: true,
         message: 'Profile updated successfully.',

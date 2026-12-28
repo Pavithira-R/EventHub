@@ -1,6 +1,7 @@
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { getJwtSecret } from './lib/token';
 import apiRouter from './routes';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware';
 
@@ -17,7 +18,7 @@ app.use(
     origin: CLIENT_ORIGIN === '*' ? true : CLIENT_ORIGIN,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id', 'x-user-email'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
 
@@ -73,6 +74,8 @@ app.use(errorHandler);
 
 // Start Server
 if (process.env.NODE_ENV !== 'test') {
+  getJwtSecret(); // Stop here if login tokens cannot be signed
+
   app.listen(PORT, () => {
     console.log(`=========================================`);
     console.log(`🚀 EventHub REST API Server Running!`);
