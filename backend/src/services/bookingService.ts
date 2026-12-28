@@ -9,12 +9,25 @@ export interface CreateBookingDTO {
   customerPhone?: string;
 }
 
+/** A booking is open to the person who made it and to the event's organizer. */
+const canAccessBooking = (
+  user: SafeUser,
+  booking: { userId: string; customerEmail: string; event: { organizerId: string } }
+): boolean =>
+  booking.userId === user.id ||
+  booking.customerEmail.toLowerCase() === user.email.toLowerCase() ||
+  booking.event.organizerId === user.id;
+
 export const BookingService = {
   async getAllBookings(user?: SafeUser) {
     const where: any = {};
 
-    if (user && user.role !== 'organizer') {
-      where.OR = [{ userId: user.id }, { customerEmail: user.email.toLowerCase() }];
+    if (user) {
+      where.OR = [
+        { userId: user.id },
+        { customerEmail: user.email.toLowerCase() },
+        { event: { organizerId: user.id } },
+      ];
     }
 
     const bookings = await prisma.booking.findMany({
@@ -61,12 +74,7 @@ export const BookingService = {
       throw { status: 404, message: `Booking '${id}' not found.` };
     }
 
-    if (
-      user &&
-      user.role !== 'organizer' &&
-      booking.userId !== user.id &&
-      booking.customerEmail.toLowerCase() !== user.email.toLowerCase()
-    ) {
+    if (user && !canAccessBooking(user, booking)) {
       throw { status: 403, message: 'You are not authorized to view this booking.' };
     }
 
@@ -180,12 +188,7 @@ export const BookingService = {
         throw { status: 404, message: `Booking '${id}' not found.` };
       }
 
-      if (
-        user &&
-        user.role !== 'organizer' &&
-        booking.userId !== user.id &&
-        booking.customerEmail.toLowerCase() !== user.email.toLowerCase()
-      ) {
+      if (user && !canAccessBooking(user, booking)) {
         throw { status: 403, message: 'You are not authorized to cancel this booking.' };
       }
 

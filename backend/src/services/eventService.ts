@@ -127,9 +127,9 @@ export const EventService = {
       throw { status: 404, message: `Event with ID '${id}' not found.` };
     }
 
-    // Role verification
-    if (event.organizerId !== organizer.id && organizer.role !== 'organizer') {
-      throw { status: 403, message: 'You are not authorized to update this event.' };
+    // Organizers may only change events they created
+    if (event.organizerId !== organizer.id) {
+      throw { status: 403, message: 'You can only update your own events.' };
     }
 
     const updated = await prisma.event.update({
@@ -171,8 +171,8 @@ export const EventService = {
       throw { status: 404, message: `Event with ID '${id}' not found.` };
     }
 
-    if (event.organizerId !== organizer.id && organizer.role !== 'organizer') {
-      throw { status: 403, message: 'You are not authorized to delete this event.' };
+    if (event.organizerId !== organizer.id) {
+      throw { status: 403, message: 'You can only delete your own events.' };
     }
 
     await prisma.event.delete({ where: { id } });
