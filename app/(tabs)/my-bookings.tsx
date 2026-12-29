@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -9,6 +9,7 @@ import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
 import { BookingService } from '../../src/services/bookingService';
 import { BookingItem } from '../../src/types';
+import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -34,23 +35,18 @@ export default function MyBookingsScreen() {
     loadBookings();
   }, []);
 
-  const handleCancelBooking = (booking: BookingItem) => {
-    Alert.alert(
-      'Cancel Booking Reservation?',
-      `Are you sure you want to cancel your pass for "${booking.eventTitle}" (${booking.bookingRef})? This seat will be released.`,
-      [
-        { text: 'Keep Ticket', style: 'cancel' },
-        {
-          text: 'Cancel Booking',
-          style: 'destructive',
-          onPress: async () => {
-            await BookingService.cancelBooking(booking.id);
-            Alert.alert('Booking Cancelled', 'Your reservation has been cancelled.');
-            loadBookings();
-          },
-        },
-      ]
-    );
+  const handleCancelBooking = async (booking: BookingItem) => {
+    const confirmed = await confirmAction({
+      title: 'Cancel Booking Reservation?',
+      message: `Are you sure you want to cancel your pass for "${booking.eventTitle}" (${booking.bookingRef})? This seat will be released.`,
+      confirmText: 'Cancel Booking',
+      cancelText: 'Keep Ticket',
+    });
+    if (!confirmed) return;
+
+    await BookingService.cancelBooking(booking.id);
+    loadBookings();
+    showMessage('Booking Cancelled', 'Your reservation has been cancelled.');
   };
 
   const displayedList = activeTab === 'upcoming' ? upcomingList : previousList;

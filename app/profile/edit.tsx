@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
@@ -7,6 +7,7 @@ import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { useAuth } from '../../src/context/AuthContext';
 import { Validation } from '../../src/utils/validation';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { Spacing, Typography } from '../../src/constants/Theme';
 
@@ -64,9 +65,8 @@ export default function EditProfileScreen() {
         bio: bio.trim(),
       });
 
-      Alert.alert('Profile Updated', 'Your profile details have been successfully saved.', [
-        { text: 'OK', onPress: () => router.back() },
-      ]);
+      await showMessage('Profile Updated', 'Your profile details have been successfully saved.');
+      router.back();
     } catch (err: any) {
       setErrors((prev) => ({
         ...prev,

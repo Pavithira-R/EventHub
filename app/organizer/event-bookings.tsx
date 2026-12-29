@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { BookingService } from '../../src/services/bookingService';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -39,7 +40,7 @@ export default function EventBookingsScreen() {
   const toggleCheckIn = (index: number) => {
     const target = attendees[index];
     if (target.status === 'cancelled') {
-      Alert.alert('Cannot Check-in', 'This reservation was cancelled by the attendee.');
+      showMessage('Cannot Check-in', 'This reservation was cancelled by the attendee.');
       return;
     }
 

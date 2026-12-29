@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -11,6 +11,7 @@ import { EventService } from '../../src/services/eventService';
 import { BookingService } from '../../src/services/bookingService';
 import { useAuth } from '../../src/context/AuthContext';
 import { EventItem } from '../../src/types';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -103,7 +104,7 @@ export default function BookingScreen() {
       });
     } catch {
       setSubmitting(false);
-      Alert.alert('Booking Failed', 'An unexpected error occurred. Please try again.');
+      showMessage('Booking Failed', 'An unexpected error occurred. Please try again.');
     }
   };
 

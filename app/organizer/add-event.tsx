@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -8,6 +8,7 @@ import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { EventService } from '../../src/services/eventService';
 import { CATEGORIES } from '../../src/data/mockData';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -90,9 +91,12 @@ export default function AddEventScreen() {
     });
 
     setSaving(false);
-    Alert.alert('Event Published! 🎉', 'Your event has been successfully listed on EventHub.', [
-      { text: 'View Events', onPress: () => router.back() },
-    ]);
+    await showMessage(
+      'Event Published! 🎉',
+      'Your event has been successfully listed on EventHub.',
+      'View Events'
+    );
+    router.back();
   };
 
   return (

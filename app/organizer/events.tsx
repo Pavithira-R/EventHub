@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -9,6 +9,7 @@ import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
 import { EventService } from '../../src/services/eventService';
 import { EventItem } from '../../src/types';
+import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { Spacing, Typography } from '../../src/constants/Theme';
 
@@ -28,23 +29,18 @@ export default function MyEventsScreen() {
     loadEvents();
   }, []);
 
-  const handleDeleteEvent = (event: EventItem) => {
-    Alert.alert(
-      'Delete Event Listing?',
-      `Are you sure you want to permanently delete "${event.title}"? Any registered attendees will be notified.`,
-      [
-        { text: 'Keep Event', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            await EventService.deleteEvent(event.id);
-            Alert.alert('Event Deleted', 'The event has been removed from EventHub.');
-            loadEvents();
-          },
-        },
-      ]
-    );
+  const handleDeleteEvent = async (event: EventItem) => {
+    const confirmed = await confirmAction({
+      title: 'Delete Event Listing?',
+      message: `Are you sure you want to permanently delete "${event.title}"? All bookings for it will be deleted too.`,
+      confirmText: 'Delete',
+      cancelText: 'Keep Event',
+    });
+    if (!confirmed) return;
+
+    await EventService.deleteEvent(event.id);
+    loadEvents();
+    showMessage('Event Deleted', 'The event has been removed from EventHub.');
   };
 
   return (

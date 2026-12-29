@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -8,6 +8,7 @@ import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { useAuth } from '../../src/context/AuthContext';
 import { Validation } from '../../src/utils/validation';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -122,7 +123,7 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={styles.forgotBtn}
           onPress={() =>
-            Alert.alert(
+            showMessage(
               'Reset Password',
               'A password reset link will be sent to your university email address in later phases.'
             )

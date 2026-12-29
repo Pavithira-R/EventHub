@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -8,6 +8,7 @@ import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { EventService } from '../../src/services/eventService';
 import { CATEGORIES } from '../../src/data/mockData';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -89,9 +90,8 @@ export default function EditEventScreen() {
     });
 
     setSaving(false);
-    Alert.alert('Changes Saved', 'Event details have been updated successfully.', [
-      { text: 'OK', onPress: () => router.back() },
-    ]);
+    await showMessage('Changes Saved', 'Event details have been updated successfully.');
+    router.back();
   };
 
   if (loading) {

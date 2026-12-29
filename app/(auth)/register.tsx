@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -9,6 +9,7 @@ import { AppCard } from '../../src/components/common/AppCard';
 import { useAuth } from '../../src/context/AuthContext';
 import { Validation } from '../../src/utils/validation';
 import { UserRole } from '../../src/types';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -70,18 +71,14 @@ export default function RegisterScreen() {
         phone: phone.trim() || '+94 77 000 0000',
       });
 
-      Alert.alert(
+      await showMessage(
         'Account Created! 🎉',
         `Welcome to EventHub, ${fullName.trim()}! Your ${
           role === 'organizer' ? 'Organizer' : 'Student'
         } account is ready.`,
-        [
-          {
-            text: 'Continue to App',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]
+        'Continue to App'
       );
+      router.replace('/(tabs)');
     } catch (err: any) {
       setErrors((prev) => ({
         ...prev,
