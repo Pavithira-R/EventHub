@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
@@ -15,6 +15,7 @@ import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const { register } = useAuth();
 
   const [fullName, setFullName] = useState('');
@@ -78,7 +79,6 @@ export default function RegisterScreen() {
         } account is ready.`,
         'Continue to App'
       );
-      router.replace('/(tabs)');
     } catch (err: any) {
       setErrors((prev) => ({
         ...prev,
@@ -224,7 +224,7 @@ export default function RegisterScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>Already have an account? </Text>
-        <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
+        <TouchableOpacity onPress={() => router.push({ pathname: '/(auth)/login', params: { returnTo } })}>
           <Text style={styles.linkText}>Sign In</Text>
         </TouchableOpacity>
       </View>

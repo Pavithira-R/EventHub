@@ -9,6 +9,7 @@ import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
 import { ErrorState } from '../../src/components/common/ErrorState';
 import { EventService } from '../../src/services/eventService';
+import { useAuth } from '../../src/context/AuthContext';
 import { EventItem } from '../../src/types';
 import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
@@ -17,6 +18,7 @@ import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/
 export default function EventDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const [event, setEvent] = useState<EventItem | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
@@ -38,6 +40,15 @@ export default function EventDetailsScreen() {
       loadEvent();
     }, [loadEvent])
   );
+
+  const handleBook = () => {
+    const bookingPath = `/event/book?id=${id}`;
+    if (isAuthenticated) {
+      router.push(bookingPath as any);
+    } else {
+      router.push({ pathname: '/(auth)/login', params: { returnTo: bookingPath } });
+    }
+  };
 
   if (loading) {
     return (
@@ -151,7 +162,7 @@ export default function EventDetailsScreen() {
           title="Book Now"
           size="lg"
           icon={<Ionicons name="ticket-outline" size={20} color={Colors.textInverse} />}
-          onPress={() => router.push(`/event/book?id=${event.id}` as any)}
+          onPress={handleBook}
           style={styles.bookBtn}
         />
       </View>

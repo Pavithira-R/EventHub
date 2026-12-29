@@ -5,9 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { SignInPrompt } from '../../src/components/common/SignInPrompt';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
 import { BookingService } from '../../src/services/bookingService';
+import { useAuth } from '../../src/context/AuthContext';
 import { BookingItem } from '../../src/types';
 import { confirmAction, showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
@@ -15,6 +17,8 @@ import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/
 
 export default function MyBookingsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [activeTab, setActiveTab] = useState<'upcoming' | 'previous'>('upcoming');
   const [upcomingList, setUpcomingList] = useState<BookingItem[]>([]);
   const [previousList, setPreviousList] = useState<BookingItem[]>([]);
@@ -32,8 +36,8 @@ export default function MyBookingsScreen() {
   };
 
   useEffect(() => {
-    loadBookings();
-  }, []);
+    if (userId) loadBookings();
+  }, [userId]);
 
   const handleCancelBooking = async (booking: BookingItem) => {
     const confirmed = await confirmAction({
@@ -48,6 +52,15 @@ export default function MyBookingsScreen() {
     loadBookings();
     showMessage('Booking Cancelled', 'Your reservation has been cancelled.');
   };
+
+  if (!user) {
+    return (
+      <SignInPrompt
+        title="Your Tickets"
+        description="Sign in to book events and see your tickets here."
+      />
+    );
+  }
 
   const displayedList = activeTab === 'upcoming' ? upcomingList : previousList;
 

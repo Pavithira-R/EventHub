@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { SignInPrompt } from '../../src/components/common/SignInPrompt';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { useAuth } from '../../src/context/AuthContext';
 import { confirmAction } from '../../src/utils/dialogs';
@@ -29,14 +30,10 @@ export default function ProfileScreen() {
 
   if (!user) {
     return (
-      <ScreenContainer style={styles.center}>
-        <Text style={styles.notLoggedInText}>No active user session.</Text>
-        <AppButton
-          title="Sign In"
-          onPress={() => router.replace('/(auth)/welcome')}
-          style={styles.signInBtn}
-        />
-      </ScreenContainer>
+      <SignInPrompt
+        title="Your Profile"
+        description="Sign in to see your account details and edit your profile."
+      />
     );
   }
 
@@ -157,18 +154,6 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.xl,
-  },
-  notLoggedInText: {
-    ...Typography.body,
-    marginBottom: Spacing.md,
-  },
-  signInBtn: {
-    minWidth: 150,
-  },
   content: {
     padding: Spacing.md,
     paddingBottom: Spacing.xxl,
