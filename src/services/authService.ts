@@ -1,147 +1,77 @@
-import { User, LoginCredentials, RegisterData } from '../types';
+import { LoginCredentials, RegisterData, User } from '../types';
+import { ApiError, apiClient } from './apiClient';
+import { TokenStorage } from './tokenStorage';
 
-/**
- * Initial Mock Users Store
- */
-const DEFAULT_USERS: Array<User & { passwordHash: string }> = [
-  {
-    id: 'usr-101',
-    name: 'Pavithira Rajendran',
-    email: 'student@kln.ac.lk',
-    phone: '+94 77 123 4567',
-    role: 'attendee',
-    faculty: 'Faculty of Computing & Technology',
-    bio: 'Software Engineering undergraduate passionate about mobile development.',
-    avatarUrl:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-    passwordHash: 'password123',
-  },
-  {
-    id: 'org-101',
-    name: 'CSSS Society Admin',
-    email: 'organizer@kln.ac.lk',
-    phone: '+94 71 987 6543',
-    role: 'organizer',
-    faculty: 'Computer Science Students Society',
-    bio: 'Official organizer account for university hackathons, workshops, and tech events.',
-    avatarUrl:
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-    passwordHash: 'organizer123',
-  },
-];
+/** User as sent by the backend. */
+interface ApiUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'student' | 'attendee' | 'organizer';
+  phone: string | null;
+  faculty: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+}
 
-let usersRegistry = [...DEFAULT_USERS];
-let sessionUser: User | null = { ...DEFAULT_USERS[0] }; // Start logged-in as default student or null
+interface AuthResult {
+  user: ApiUser;
+  token: string;
+}
 
-/**
- * Authentication Service Interface
- * Prepared for clean drop-in replacement with REST API endpoints in later phases.
- */
+/** The backend calls attendees "student", and sends null for empty fields. */
+const toUser = (user: ApiUser): User => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role === 'organizer' ? 'organizer' : 'attendee',
+  phone: user.phone ?? '',
+  faculty: user.faculty ?? undefined,
+  bio: user.bio ?? undefined,
+  avatarUrl: user.avatarUrl ?? undefined,
+});
+
+async function startSession(path: string, body: object): Promise<User> {
+  await TokenStorage.clear();
+  const { user, token } = await apiClient.post<AuthResult>(path, body);
+  await TokenStorage.set(token);
+  return toUser(user);
+}
+
 export const AuthService = {
-  /**
-   * Authenticate user with email and password
-   */
-  async login(credentials: LoginCredentials): Promise<User> {
-    // Simulate brief network latency for realistic feel
-    await new Promise((res) => setTimeout(res, 400));
-
-    const normalizedEmail = credentials.email.trim().toLowerCase();
-    const userRecord = usersRegistry.find(
-      (u) => u.email.toLowerCase() === normalizedEmail
-    );
-
-    if (!userRecord) {
-      throw new Error('No account found with this email address. Please register.');
-    }
-
-    if (userRecord.passwordHash !== credentials.password) {
-      throw new Error('Incorrect password. Please verify and try again.');
-    }
-
-    const { passwordHash, ...safeUser } = userRecord;
-    sessionUser = { ...safeUser };
-    return safeUser;
+  /** Signs in and saves the session on the device. */
+  login({ email, password }: LoginCredentials): Promise<User> {
+    return startSession('/auth/login', { email: email.trim(), password });
   },
 
-  /**
-   * Register a new student or organizer account
-   */
-  async register(data: RegisterData): Promise<User> {
-    await new Promise((res) => setTimeout(res, 400));
-
-    const normalizedEmail = data.email.trim().toLowerCase();
-    const existing = usersRegistry.find(
-      (u) => u.email.toLowerCase() === normalizedEmail
-    );
-
-    if (existing) {
-      throw new Error('An account with this email address already exists. Please sign in.');
-    }
-
-    const newUser: User = {
-      id: `usr-${Date.now().toString().slice(-4)}`,
-      name: data.name.trim(),
-      email: normalizedEmail,
-      phone: data.phone || '+94 77 000 0000',
-      role: data.role,
-      faculty: data.faculty || (data.role === 'organizer' ? 'Student Society' : 'University of Kelaniya'),
-      bio: data.role === 'organizer' ? 'Event organizer at University of Kelaniya' : 'Student at University of Kelaniya',
-      avatarUrl:
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80',
-    };
-
-    usersRegistry.push({
-      ...newUser,
-      passwordHash: data.password,
+  /** Creates an account and signs in with it. */
+  register(data: RegisterData): Promise<User> {
+    return startSession('/auth/register', {
+      ...data,
+      role: data.role === 'organizer' ? 'organizer' : 'student',
     });
-
-    sessionUser = { ...newUser };
-    return newUser;
   },
 
-  /**
-   * Logout current session
-   */
-  async logout(): Promise<void> {
-    await new Promise((res) => setTimeout(res, 200));
-    sessionUser = null;
+  /** Removes the saved session from the device. */
+  logout(): Promise<void> {
+    return TokenStorage.clear();
   },
 
-  /**
-   * Retrieve currently authenticated user session
-   */
+  /** Returns the user of the saved session, or null when nobody is signed in. */
   async getCurrentUser(): Promise<User | null> {
-    return sessionUser ? { ...sessionUser } : null;
+    if (!(await TokenStorage.get())) return null;
+
+    try {
+      return toUser(await apiClient.get<ApiUser>('/auth/profile'));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }
   },
 
-  /**
-   * Update authenticated user profile
-   */
-  async updateProfile(userId: string, updates: Partial<User>): Promise<User> {
-    await new Promise((res) => setTimeout(res, 300));
-
-    const index = usersRegistry.findIndex((u) => u.id === userId);
-    if (index === -1 && !sessionUser) {
-      throw new Error('User not found.');
-    }
-
-    if (index !== -1) {
-      usersRegistry[index] = {
-        ...usersRegistry[index],
-        ...updates,
-      };
-    }
-
-    if (sessionUser) {
-      sessionUser = {
-        ...sessionUser,
-        ...updates,
-      };
-      return { ...sessionUser };
-    }
-
-    const updated = usersRegistry[index];
-    const { passwordHash, ...safeUser } = updated;
-    return safeUser;
+  /** Saves profile changes of the signed-in user. */
+  async updateProfile(updates: Partial<User>): Promise<User> {
+    const { name, email, phone, faculty, bio } = updates;
+    return toUser(await apiClient.put<ApiUser>('/auth/profile', { name, email, phone, faculty, bio }));
   },
 };
