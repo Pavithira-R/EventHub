@@ -88,4 +88,6 @@ export interface OrganizerStats {
   totalBookings: number;
   activeEvents: number;
   totalRevenue: number;
+  /** Booked seats of all events together, from 0 to 100 */
+  seatsFilledPercent: number;
 }

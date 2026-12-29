@@ -1,4 +1,4 @@
-import { BookingItem, OrganizerStats, User } from '../types';
+import { BookingItem, User } from '../types';
 import { isUpcomingDate } from '../utils/dates';
 import { apiClient } from './apiClient';
 
@@ -45,10 +45,5 @@ export const BookingService = {
   /** Cancels a booking and gives its seats back. */
   async cancelBooking(id: string): Promise<void> {
     await apiClient.delete(`/bookings/${encodeURIComponent(id)}`);
-  },
-
-  /** Sample figures for the organizer dashboard. */
-  async getOrganizerStats(): Promise<OrganizerStats> {
-    return { totalEvents: 6, totalBookings: 184, activeEvents: 4, totalRevenue: 24500 };
   },
 };

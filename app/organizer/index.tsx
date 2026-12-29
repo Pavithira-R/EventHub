@@ -7,10 +7,8 @@ import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
 import { ErrorState } from '../../src/components/common/ErrorState';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
-import { EventService } from '../../src/services/eventService';
-import { BookingService } from '../../src/services/bookingService';
+import { OrganizerOverview, OrganizerService } from '../../src/services/organizerService';
 import { useAuth } from '../../src/context/AuthContext';
-import { EventItem, OrganizerStats } from '../../src/types';
 import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
@@ -19,20 +17,13 @@ export default function OrganizerDashboardScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id;
-  const [stats, setStats] = useState<OrganizerStats | null>(null);
-  const [recentEvents, setRecentEvents] = useState<EventItem[]>([]);
-
+  const [overview, setOverview] = useState<OrganizerOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     if (!userId) return;
     try {
-      const [metrics, events] = await Promise.all([
-        BookingService.getOrganizerStats(),
-        EventService.getOrganizerEvents(userId),
-      ]);
-      setStats(metrics);
-      setRecentEvents(events.slice(0, 3));
+      setOverview(await OrganizerService.getOverview(userId));
       setError(null);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -44,6 +35,9 @@ export default function OrganizerDashboardScreen() {
       loadDashboard();
     }, [loadDashboard])
   );
+
+  const stats = overview?.stats;
+  const nextEvents = overview?.upcomingEvents.slice(0, 3) ?? [];
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>
@@ -58,7 +52,7 @@ export default function OrganizerDashboardScreen() {
           <View style={[styles.statIconBox, { backgroundColor: Colors.primaryLight }]}>
             <Ionicons name="calendar" size={22} color={Colors.primary} />
           </View>
-          <Text style={styles.statVal}>{stats?.totalEvents ?? 6}</Text>
+          <Text style={styles.statVal}>{stats?.totalEvents ?? '–'}</Text>
           <Text style={styles.statLabel}>Total Events</Text>
         </AppCard>
 
@@ -66,7 +60,7 @@ export default function OrganizerDashboardScreen() {
           <View style={[styles.statIconBox, { backgroundColor: Colors.secondaryLight }]}>
             <Ionicons name="ticket" size={22} color={Colors.secondaryDark} />
           </View>
-          <Text style={styles.statVal}>{stats?.totalBookings ?? 184}</Text>
+          <Text style={styles.statVal}>{stats?.totalBookings ?? '–'}</Text>
           <Text style={styles.statLabel}>Total Bookings</Text>
         </AppCard>
 
@@ -74,7 +68,9 @@ export default function OrganizerDashboardScreen() {
           <View style={[styles.statIconBox, { backgroundColor: Colors.accentLight }]}>
             <Ionicons name="cash" size={22} color={Colors.warning} />
           </View>
-          <Text style={styles.statVal}>Rs. 24.5k</Text>
+          <Text style={styles.statVal}>
+            {stats ? `Rs. ${stats.totalRevenue.toLocaleString()}` : '–'}
+          </Text>
           <Text style={styles.statLabel}>Revenue</Text>
         </AppCard>
 
@@ -82,8 +78,8 @@ export default function OrganizerDashboardScreen() {
           <View style={[styles.statIconBox, { backgroundColor: Colors.successLight }]}>
             <Ionicons name="people" size={22} color={Colors.success} />
           </View>
-          <Text style={styles.statVal}>92%</Text>
-          <Text style={styles.statLabel}>Capacity Avg</Text>
+          <Text style={styles.statVal}>{stats ? `${stats.seatsFilledPercent}%` : '–'}</Text>
+          <Text style={styles.statLabel}>Seats Filled</Text>
         </AppCard>
       </View>
 
@@ -119,7 +115,7 @@ export default function OrganizerDashboardScreen() {
 
       {error ? <ErrorState message={error} onRetry={loadDashboard} /> : null}
 
-      {recentEvents.map((event) => (
+      {nextEvents.map((event) => (
         <AppCard key={event.id} style={styles.eventItemCard}>
           <View style={styles.cardHeader}>
             <Text style={styles.eventTitle} numberOfLines={1}>
@@ -134,7 +130,7 @@ export default function OrganizerDashboardScreen() {
             <Text style={styles.dot}>•</Text>
             <Ionicons name="people-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.metaText}>
-              {event.totalSeats - event.availableSeats} Bookings
+              {event.totalSeats - event.availableSeats} Seats Booked
             </Text>
           </View>
 
