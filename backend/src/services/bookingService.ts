@@ -1,3 +1,4 @@
+import { createBookingReference } from '../lib/bookingReference';
 import { prisma } from '../lib/prisma';
 import { SafeUser } from '../types';
 
@@ -133,7 +134,9 @@ export const BookingService = {
       }
 
       // 2. Generate Unique Booking Reference
-      const randomRef = `EH-BK-${Math.floor(1000 + Math.random() * 9000)}`;
+      const bookingRef = await createBookingReference(
+        async (reference) => (await tx.booking.count({ where: { bookingRef: reference } })) > 0
+      );
       const totalAmount = event.price * ticketsCount;
 
       const bookingDate = new Date().toLocaleDateString('en-US', {
@@ -145,7 +148,7 @@ export const BookingService = {
       // 3. Create Booking Record
       const newBooking = await tx.booking.create({
         data: {
-          bookingRef: randomRef,
+          bookingRef,
           eventId: event.id,
           userId: user.id,
           ticketsCount,

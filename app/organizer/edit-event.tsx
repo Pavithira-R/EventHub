@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
 import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { EventService } from '../../src/services/eventService';
-import { CATEGORIES } from '../../src/data/mockData';
+import { EVENT_CATEGORIES } from '../../src/constants/Categories';
+import { showMessage } from '../../src/utils/dialogs';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -36,25 +39,31 @@ export default function EditEventScreen() {
     seats?: string;
   }>({});
 
-  useEffect(() => {
-    async function loadEvent() {
-      if (id) {
-        const found = await EventService.getEventById(id);
-        if (found) {
-          setTitle(found.title);
-          setDescription(found.description);
-          setCategory(found.category);
-          setDate(found.date);
-          setTime(found.time);
-          setLocation(found.location);
-          setPrice(found.price.toString());
-          setSeats(found.totalSeats.toString());
-        }
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadEvent = useCallback(async () => {
+    try {
+      const found = id ? await EventService.getEventById(id) : undefined;
+      if (found) {
+        setTitle(found.title);
+        setDescription(found.description);
+        setCategory(found.category);
+        setDate(found.date);
+        setTime(found.time);
+        setLocation(found.location);
+        setPrice(found.price.toString());
+        setSeats(found.totalSeats.toString());
       }
-      setLoading(false);
+      setLoadError(found ? null : 'This event does not exist or has been removed.');
+    } catch (err) {
+      setLoadError(getErrorMessage(err));
     }
-    loadEvent();
+    setLoading(false);
   }, [id]);
+
+  useEffect(() => {
+    loadEvent();
+  }, [loadEvent]);
 
   const validate = (): boolean => {
     const nextErrors: typeof errors = {};
@@ -77,27 +86,40 @@ export default function EditEventScreen() {
     const capacityNum = parseInt(seats, 10) || 50;
     const priceNum = parseFloat(price) || 0;
 
-    await EventService.updateEvent(id, {
-      title,
-      description,
-      category,
-      date,
-      time,
-      location,
-      price: priceNum,
-      totalSeats: capacityNum,
-    });
+    try {
+      await EventService.updateEvent(id, {
+        title,
+        description,
+        category,
+        date,
+        time,
+        location,
+        price: priceNum,
+        totalSeats: capacityNum,
+      });
+    } catch (err) {
+      showMessage('Could Not Save Changes', getErrorMessage(err));
+      return;
+    } finally {
+      setSaving(false);
+    }
 
-    setSaving(false);
-    Alert.alert('Changes Saved', 'Event details have been updated successfully.', [
-      { text: 'OK', onPress: () => router.back() },
-    ]);
+    await showMessage('Changes Saved', 'Event details have been updated successfully.');
+    router.back();
   };
 
   if (loading) {
     return (
       <ScreenContainer style={styles.center}>
         <ActivityIndicator size="large" color={Colors.primary} />
+      </ScreenContainer>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <ScreenContainer>
+        <ErrorState message={loadError} onRetry={loadEvent} />
       </ScreenContainer>
     );
   }
@@ -124,7 +146,7 @@ export default function EditEventScreen() {
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Category *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
-            {CATEGORIES.filter((c) => c !== 'All').map((cat) => {
+            {EVENT_CATEGORIES.map((cat) => {
               const isSelected = category === cat;
               return (
                 <TouchableOpacity

@@ -1,103 +1,49 @@
-import { BookingItem, OrganizerStats } from '../types';
-import { INITIAL_BOOKINGS, MOCK_ATTENDEE_LIST } from '../data/mockData';
+import { BookingItem, User } from '../types';
+import { isUpcomingDate } from '../utils/dates';
+import { apiClient } from './apiClient';
 
-let bookingsStore: BookingItem[] = [...INITIAL_BOOKINGS];
-let attendeeStore = [...MOCK_ATTENDEE_LIST];
+/** Booking as sent by the backend. */
+type ApiBooking = Omit<BookingItem, 'isUpcoming' | 'customerPhone'> & {
+  customerPhone: string | null;
+};
+
+export type BookingInput = Pick<
+  BookingItem,
+  'eventId' | 'ticketsCount' | 'customerName' | 'customerEmail' | 'customerPhone'
+>;
+
+const toBooking = (booking: ApiBooking): BookingItem => ({
+  ...booking,
+  customerPhone: booking.customerPhone ?? undefined,
+  isUpcoming: booking.status === 'confirmed' && isUpcomingDate(booking.eventDate),
+});
+
+/** The backend sends own tickets, and for organizers also bookings for their events. */
+async function getAllBookings(): Promise<BookingItem[]> {
+  return (await apiClient.get<ApiBooking[]>('/bookings')).map(toBooking);
+}
 
 export const BookingService = {
-  /**
-   * Get all user bookings
-   */
-  async getBookings(): Promise<BookingItem[]> {
-    return [...bookingsStore];
+  /** Returns the tickets of the signed-in user. */
+  async getMyBookings(user: User): Promise<BookingItem[]> {
+    const email = user.email.toLowerCase();
+    return (await getAllBookings()).filter(
+      (booking) => booking.userId === user.id || booking.customerEmail.toLowerCase() === email
+    );
   },
 
-  /**
-   * Get upcoming active bookings
-   */
-  async getUpcomingBookings(): Promise<BookingItem[]> {
-    return bookingsStore.filter((b) => b.isUpcoming && b.status !== 'cancelled');
+  /** Returns everyone's bookings for the given events of an organizer. */
+  async getEventBookings(eventIds: string[]): Promise<BookingItem[]> {
+    return (await getAllBookings()).filter((booking) => eventIds.includes(booking.eventId));
   },
 
-  /**
-   * Get past or cancelled bookings
-   */
-  async getPreviousBookings(): Promise<BookingItem[]> {
-    return bookingsStore.filter((b) => !b.isUpcoming || b.status === 'cancelled');
+  /** Reserves seats. The backend calculates the price and checks the free seats. */
+  async createBooking(booking: BookingInput): Promise<BookingItem> {
+    return toBooking(await apiClient.post<ApiBooking>('/bookings', booking));
   },
 
-  /**
-   * Create a new booking
-   */
-  async createBooking(
-    data: Omit<BookingItem, 'id' | 'bookingRef' | 'bookingDate' | 'status' | 'isUpcoming'>
-  ): Promise<BookingItem> {
-    const randomRef = `EH-BK-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newBooking: BookingItem = {
-      ...data,
-      id: `bk-${Date.now().toString().slice(-4)}`,
-      bookingRef: randomRef,
-      bookingDate: new Date().toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }),
-      status: 'confirmed',
-      isUpcoming: true,
-      checkedIn: false,
-    };
-
-    bookingsStore = [newBooking, ...bookingsStore];
-
-    // Also add to attendee store for organizer view
-    attendeeStore = [
-      {
-        bookingRef: randomRef,
-        name: data.customerName,
-        email: data.customerEmail,
-        phone: data.customerPhone || '+94 77 000 0000',
-        tickets: data.ticketsCount,
-        status: 'confirmed' as const,
-        checkedIn: false,
-        registeredAt: 'Just now',
-      },
-      ...attendeeStore,
-    ];
-
-    return newBooking;
-  },
-
-  /**
-   * Cancel an existing booking
-   */
-  async cancelBooking(bookingId: string): Promise<boolean> {
-    const index = bookingsStore.findIndex((b) => b.id === bookingId);
-    if (index === -1) return false;
-
-    bookingsStore[index] = {
-      ...bookingsStore[index],
-      status: 'cancelled',
-      isUpcoming: false,
-    };
-    return true;
-  },
-
-  /**
-   * Get attendee roster for organizer view
-   */
-  async getEventAttendees() {
-    return [...attendeeStore];
-  },
-
-  /**
-   * Calculate summary metrics for organizer dashboard
-   */
-  async getOrganizerStats(): Promise<OrganizerStats> {
-    return {
-      totalEvents: 6,
-      totalBookings: bookingsStore.length + 180,
-      activeEvents: 4,
-      totalRevenue: 24500,
-    };
+  /** Cancels a booking and gives its seats back. */
+  async cancelBooking(id: string): Promise<void> {
+    await apiClient.delete(`/bookings/${encodeURIComponent(id)}`);
   },
 };

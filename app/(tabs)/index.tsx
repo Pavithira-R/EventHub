@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,45 +6,66 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { EventCard } from '../../src/components/events/EventCard';
 import { FeaturedEventCard } from '../../src/components/events/FeaturedEventCard';
 import { EmptyState } from '../../src/components/common/EmptyState';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { EventService } from '../../src/services/eventService';
 import { useAuth } from '../../src/context/AuthContext';
-import { EventItem, EventCategory } from '../../src/types';
-import { CATEGORIES } from '../../src/data/mockData';
+import { EventItem } from '../../src/types';
+import { ALL_CATEGORIES, EVENT_CATEGORIES } from '../../src/constants/Categories';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
+
+const SEARCH_DELAY_MS = 300;
 
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<EventCategory | 'All'>('All');
+  const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORIES);
   const [events, setEvents] = useState<EventItem[]>([]);
-  const [featuredEvents, setFeaturedEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const latestRequest = useRef(0);
 
-  const loadData = async () => {
-    setLoading(true);
-    const [allEvts, featEvts] = await Promise.all([
-      EventService.getEvents(searchQuery, selectedCategory),
-      EventService.getFeaturedEvents(),
-    ]);
-    setEvents(allEvts);
-    setFeaturedEvents(featEvts);
+  const loadEvents = useCallback(async () => {
+    const request = ++latestRequest.current;
+    try {
+      const result = await EventService.getEvents(searchQuery, selectedCategory);
+      // Ignore answers that arrive after a newer search was started
+      if (request !== latestRequest.current) return;
+      setEvents(result);
+      setError(null);
+    } catch (err) {
+      if (request !== latestRequest.current) return;
+      setError(getErrorMessage(err));
+    }
     setLoading(false);
-  };
-
-  useEffect(() => {
-    loadData();
   }, [searchQuery, selectedCategory]);
 
+  // Reload whenever the screen is shown, and shortly after typing stops
+  useFocusEffect(
+    useCallback(() => {
+      const timer = setTimeout(loadEvents, searchQuery ? SEARCH_DELAY_MS : 0);
+      return () => clearTimeout(timer);
+    }, [loadEvents, searchQuery])
+  );
+
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    loadEvents();
+  };
+
+  const featuredEvents = events.filter((event) => event.featured);
   const firstName = user?.name ? user.name.split(' ')[0] : 'Explorer';
 
   return (
@@ -88,7 +109,7 @@ export default function HomeScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoriesList}
         >
-          {CATEGORIES.map((category) => {
+          {[ALL_CATEGORIES, ...EVENT_CATEGORIES].map((category) => {
             const isSelected = selectedCategory === category;
             return (
               <TouchableOpacity
@@ -115,7 +136,7 @@ export default function HomeScreen() {
       </View>
 
       {/* Featured Section (Shows when no search query and 'All' category) */}
-      {!searchQuery && selectedCategory === 'All' && featuredEvents.length > 0 ? (
+      {!error && !searchQuery && selectedCategory === 'All' && featuredEvents.length > 0 ? (
         <View style={styles.featuredSection}>
           <View style={styles.sectionTitleRow}>
             <View style={styles.sectionTitleWithIcon}>
@@ -161,7 +182,11 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {events.length === 0 ? (
+        {loading ? (
+          <ActivityIndicator size="large" color={Colors.primary} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={retry} />
+        ) : events.length === 0 ? (
           <EmptyState
             icon="search-outline"
             title="No Events Found"

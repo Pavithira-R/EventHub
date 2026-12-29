@@ -1,85 +1,48 @@
-import { EventItem, EventCategory } from '../types';
-import { INITIAL_EVENTS } from '../data/mockData';
+import { ALL_CATEGORIES } from '../constants/Categories';
+import { EventItem } from '../types';
+import { ApiError, apiClient } from './apiClient';
 
-// In-memory store for reactive mockup behavior
-let eventsStore: EventItem[] = [...INITIAL_EVENTS];
+/** Details an organizer fills in. The backend adds the organizer and free seats. */
+export type EventInput = Pick<
+  EventItem,
+  'title' | 'description' | 'category' | 'date' | 'time' | 'location' | 'price' | 'totalSeats'
+> &
+  Partial<Pick<EventItem, 'image'>>;
 
 export const EventService = {
-  /**
-   * Get all events, with optional search and category filters
-   */
-  async getEvents(query = '', category: EventCategory | 'All' = 'All'): Promise<EventItem[]> {
-    let results = [...eventsStore];
-
-    if (category && category !== 'All') {
-      results = results.filter(
-        (e) => e.category.toLowerCase() === category.toLowerCase()
-      );
-    }
-
-    if (query && query.trim().length > 0) {
-      const q = query.trim().toLowerCase();
-      results = results.filter(
-        (e) =>
-          e.title.toLowerCase().includes(q) ||
-          e.location.toLowerCase().includes(q) ||
-          e.description.toLowerCase().includes(q)
-      );
-    }
-
-    return results;
+  /** Returns all events, optionally filtered by search text and category. */
+  getEvents(search = '', category: string = ALL_CATEGORIES): Promise<EventItem[]> {
+    return apiClient.get<EventItem[]>('/events', {
+      search: search.trim(),
+      category: category === ALL_CATEGORIES ? undefined : category,
+    });
   },
 
-  /**
-   * Get featured events for discovery hero carousel
-   */
-  async getFeaturedEvents(): Promise<EventItem[]> {
-    return eventsStore.filter((e) => e.featured);
-  },
-
-  /**
-   * Find single event by its ID
-   */
+  /** Returns one event, or undefined when it does not exist. */
   async getEventById(id: string): Promise<EventItem | undefined> {
-    return eventsStore.find((e) => e.id === id);
+    try {
+      return await apiClient.get<EventItem>(`/events/${encodeURIComponent(id)}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return undefined;
+      throw error;
+    }
   },
 
-  /**
-   * Add a new event (for organizer workflow)
-   */
-  async createEvent(data: Omit<EventItem, 'id'>): Promise<EventItem> {
-    const newEvent: EventItem = {
-      ...data,
-      id: `evt-${Date.now().toString().slice(-4)}`,
-    };
-    eventsStore = [newEvent, ...eventsStore];
-    return newEvent;
+  /** Returns the events created by one organizer. */
+  async getOrganizerEvents(organizerId: string): Promise<EventItem[]> {
+    const events = await this.getEvents();
+    return events.filter((event) => event.organizerId === organizerId);
   },
 
-  /**
-   * Update an existing event
-   */
-  async updateEvent(id: string, updates: Partial<EventItem>): Promise<EventItem | null> {
-    const index = eventsStore.findIndex((e) => e.id === id);
-    if (index === -1) return null;
-
-    eventsStore[index] = { ...eventsStore[index], ...updates };
-    return eventsStore[index];
+  createEvent(event: EventInput): Promise<EventItem> {
+    return apiClient.post<EventItem>('/events', event);
   },
 
-  /**
-   * Delete an event from store
-   */
-  async deleteEvent(id: string): Promise<boolean> {
-    const initialLen = eventsStore.length;
-    eventsStore = eventsStore.filter((e) => e.id !== id);
-    return eventsStore.length < initialLen;
+  updateEvent(id: string, changes: Partial<EventInput>): Promise<EventItem> {
+    return apiClient.put<EventItem>(`/events/${encodeURIComponent(id)}`, changes);
   },
 
-  /**
-   * Get organizer events list
-   */
-  async getOrganizerEvents(): Promise<EventItem[]> {
-    return [...eventsStore];
+  async deleteEvent(id: string): Promise<void> {
+    await apiClient.delete(`/events/${encodeURIComponent(id)}`);
   },
 };

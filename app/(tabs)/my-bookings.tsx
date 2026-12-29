@@ -1,58 +1,78 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { SignInPrompt } from '../../src/components/common/SignInPrompt';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { BookingService } from '../../src/services/bookingService';
+import { useAuth } from '../../src/context/AuthContext';
 import { BookingItem } from '../../src/types';
+import { confirmAction, showMessage } from '../../src/utils/dialogs';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function MyBookingsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'upcoming' | 'previous'>('upcoming');
-  const [upcomingList, setUpcomingList] = useState<BookingItem[]>([]);
-  const [previousList, setPreviousList] = useState<BookingItem[]>([]);
+  const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadBookings = async () => {
-    setLoading(true);
-    const [upcoming, prev] = await Promise.all([
-      BookingService.getUpcomingBookings(),
-      BookingService.getPreviousBookings(),
-    ]);
-    setUpcomingList(upcoming);
-    setPreviousList(prev);
+  const loadBookings = useCallback(async () => {
+    if (!user) return;
+    try {
+      setBookings(await BookingService.getMyBookings(user));
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
     setLoading(false);
-  };
+  }, [user]);
 
-  useEffect(() => {
+  // Reload whenever the screen is shown, so new tickets appear
+  useFocusEffect(
+    useCallback(() => {
+      loadBookings();
+    }, [loadBookings])
+  );
+
+  const handleCancelBooking = async (booking: BookingItem) => {
+    const confirmed = await confirmAction({
+      title: 'Cancel Booking Reservation?',
+      message: `Are you sure you want to cancel your pass for "${booking.eventTitle}" (${booking.bookingRef})? This seat will be released.`,
+      confirmText: 'Cancel Booking',
+      cancelText: 'Keep Ticket',
+    });
+    if (!confirmed) return;
+
+    try {
+      await BookingService.cancelBooking(booking.id);
+    } catch (err) {
+      showMessage('Could Not Cancel Booking', getErrorMessage(err));
+      return;
+    }
     loadBookings();
-  }, []);
-
-  const handleCancelBooking = (booking: BookingItem) => {
-    Alert.alert(
-      'Cancel Booking Reservation?',
-      `Are you sure you want to cancel your pass for "${booking.eventTitle}" (${booking.bookingRef})? This seat will be released.`,
-      [
-        { text: 'Keep Ticket', style: 'cancel' },
-        {
-          text: 'Cancel Booking',
-          style: 'destructive',
-          onPress: async () => {
-            await BookingService.cancelBooking(booking.id);
-            Alert.alert('Booking Cancelled', 'Your reservation has been cancelled.');
-            loadBookings();
-          },
-        },
-      ]
-    );
+    showMessage('Booking Cancelled', 'Your reservation has been cancelled.');
   };
 
+  if (!user) {
+    return (
+      <SignInPrompt
+        title="Your Tickets"
+        description="Sign in to book events and see your tickets here."
+      />
+    );
+  }
+
+  const upcomingList = bookings.filter((booking) => booking.isUpcoming);
+  const previousList = bookings.filter((booking) => !booking.isUpcoming);
   const displayedList = activeTab === 'upcoming' ? upcomingList : previousList;
 
   return (
@@ -107,6 +127,8 @@ export default function MyBookingsScreen() {
       {/* Bookings List */}
       {loading ? (
         <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadBookings} />
       ) : displayedList.length === 0 ? (
         <EmptyState
           icon={activeTab === 'upcoming' ? 'ticket-outline' : 'time-outline'}

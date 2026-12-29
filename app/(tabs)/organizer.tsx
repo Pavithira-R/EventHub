@@ -1,15 +1,40 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { ErrorState } from '../../src/components/common/ErrorState';
+import { useAuth } from '../../src/context/AuthContext';
+import { OrganizerService } from '../../src/services/organizerService';
+import { OrganizerStats } from '../../src/types';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function OrganizerTabScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [stats, setStats] = useState<OrganizerStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadStats = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setStats((await OrganizerService.getOverview(userId)).stats);
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadStats();
+    }, [loadStats])
+  );
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>
@@ -20,14 +45,16 @@ export default function OrganizerTabScreen() {
 
       <View style={styles.statsRow}>
         <AppCard style={styles.statCard}>
-          <Text style={styles.statNumber}>4</Text>
+          <Text style={styles.statNumber}>{stats?.activeEvents ?? '–'}</Text>
           <Text style={styles.statLabel}>Active Events</Text>
         </AppCard>
         <AppCard style={styles.statCard}>
-          <Text style={styles.statNumber}>185</Text>
+          <Text style={styles.statNumber}>{stats?.totalBookings ?? '–'}</Text>
           <Text style={styles.statLabel}>Total Bookings</Text>
         </AppCard>
       </View>
+
+      {error ? <ErrorState message={error} onRetry={loadStats} /> : null}
 
       <View style={styles.menuSection}>
         <AppButton

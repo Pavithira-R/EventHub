@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { User, LoginCredentials, RegisterData } from '../types';
+import { setSessionExpiredHandler } from '../services/apiClient';
 import { AuthService } from '../services/authService';
 
 interface AuthContextType {
@@ -32,6 +33,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     initAuth();
+  }, []);
+
+  // Sign out when the backend no longer accepts the saved login
+  useEffect(() => {
+    setSessionExpiredHandler(() => setUser(null));
+    return () => setSessionExpiredHandler(undefined);
   }, []);
 
   const login = async (credentials: LoginCredentials): Promise<User> => {
@@ -68,7 +75,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateUser = async (updates: Partial<User>): Promise<User> => {
     if (!user) throw new Error('No authenticated user session found.');
-    const updated = await AuthService.updateProfile(user.id, updates);
+    const updated = await AuthService.updateProfile(updates);
     setUser(updated);
     return updated;
   };

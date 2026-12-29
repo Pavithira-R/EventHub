@@ -1,18 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
 import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EventService } from '../../src/services/eventService';
 import { BookingService } from '../../src/services/bookingService';
 import { useAuth } from '../../src/context/AuthContext';
 import { EventItem } from '../../src/types';
+import { showMessage } from '../../src/utils/dialogs';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
+
+const MAX_TICKETS = 5;
 
 export default function BookingScreen() {
   const router = useRouter();
@@ -30,20 +35,30 @@ export default function BookingScreen() {
   const [ticketCount, setTicketCount] = useState(1);
   const [errors, setErrors] = useState<{ userName?: string; userEmail?: string }>({});
 
-  useEffect(() => {
-    async function loadData() {
-      if (user) {
-        setUserName(user.name);
-        setUserEmail(user.email);
-        setUserPhone(user.phone || '');
-      }
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-      const evt = id ? await EventService.getEventById(id) : (await EventService.getEvents())[0];
-      setEvent(evt);
-      setLoading(false);
+  useEffect(() => {
+    if (user) {
+      setUserName(user.name);
+      setUserEmail(user.email);
+      setUserPhone(user.phone || '');
     }
-    loadData();
-  }, [id, user]);
+  }, [user]);
+
+  const loadEvent = useCallback(async () => {
+    try {
+      const found = id ? await EventService.getEventById(id) : undefined;
+      setEvent(found);
+      setLoadError(found ? null : 'This event does not exist or has been removed.');
+    } catch (err) {
+      setLoadError(getErrorMessage(err));
+    }
+    setLoading(false);
+  }, [id]);
+
+  useEffect(() => {
+    loadEvent();
+  }, [loadEvent]);
 
   const validate = (): boolean => {
     const nextErrors: typeof errors = {};
@@ -68,22 +83,12 @@ export default function BookingScreen() {
     setSubmitting(true);
 
     try {
-      const unitPrice = event.price;
-      const totalAmount = unitPrice * ticketCount;
-
       const newBooking = await BookingService.createBooking({
         eventId: event.id,
-        eventTitle: event.title,
-        eventCategory: event.category,
-        eventLocation: event.location,
-        eventDate: event.date,
-        eventTime: event.time,
-        eventImage: event.image,
         customerName: userName,
         customerEmail: userEmail,
         customerPhone: userPhone,
         ticketsCount: ticketCount,
-        totalAmount: totalAmount,
       });
 
       setSubmitting(false);
@@ -98,14 +103,23 @@ export default function BookingScreen() {
           eventTime: event.time,
           location: event.location,
           ticketsCount: ticketCount.toString(),
-          totalAmount: totalAmount === 0 ? 'FREE' : `Rs. ${totalAmount}`,
+          totalAmount: newBooking.totalAmount === 0 ? 'FREE' : `Rs. ${newBooking.totalAmount}`,
         },
       });
-    } catch {
+    } catch (err) {
       setSubmitting(false);
-      Alert.alert('Booking Failed', 'An unexpected error occurred. Please try again.');
+      showMessage('Booking Failed', getErrorMessage(err));
+      loadEvent(); // Show how many seats are left now
     }
   };
+
+  if (loadError) {
+    return (
+      <ScreenContainer>
+        <ErrorState message={loadError} onRetry={loadEvent} />
+      </ScreenContainer>
+    );
+  }
 
   if (loading || !event) {
     return (
@@ -115,6 +129,7 @@ export default function BookingScreen() {
     );
   }
 
+  const maxTickets = Math.min(MAX_TICKETS, event.availableSeats);
   const unitPrice = event.price;
   const totalPrice = unitPrice * ticketCount;
 
@@ -162,14 +177,16 @@ export default function BookingScreen() {
           </View>
 
           <TouchableOpacity
-            style={[styles.counterBtn, ticketCount >= 5 && styles.counterBtnDisabled]}
-            disabled={ticketCount >= 5}
-            onPress={() => setTicketCount((prev) => Math.min(5, prev + 1))}
+            style={[styles.counterBtn, ticketCount >= maxTickets && styles.counterBtnDisabled]}
+            disabled={ticketCount >= maxTickets}
+            onPress={() => setTicketCount((prev) => Math.min(maxTickets, prev + 1))}
           >
             <Ionicons name="add" size={22} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
-        <Text style={styles.limitText}>Maximum 5 seats per reservation for campus events</Text>
+        <Text style={styles.limitText}>
+          Maximum {MAX_TICKETS} seats per reservation • {event.availableSeats} seats left
+        </Text>
       </AppCard>
 
       {/* Attendee Form */}
@@ -243,6 +260,7 @@ export default function BookingScreen() {
         icon={<Ionicons name="checkmark-circle-outline" size={20} color={Colors.textInverse} />}
         onPress={handleConfirmBooking}
         loading={submitting}
+        disabled={ticketCount > maxTickets}
         style={styles.confirmBtn}
       />
     </ScreenContainer>

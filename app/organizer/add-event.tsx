@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
@@ -7,7 +7,9 @@ import { AppInput } from '../../src/components/common/AppInput';
 import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { EventService } from '../../src/services/eventService';
-import { CATEGORIES } from '../../src/data/mockData';
+import { EVENT_CATEGORIES } from '../../src/constants/Categories';
+import { showMessage } from '../../src/utils/dialogs';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -74,25 +76,31 @@ export default function AddEventScreen() {
     const capacityNum = parseInt(seats, 10) || 50;
     const priceNum = parseFloat(price) || 0;
 
-    await EventService.createEvent({
-      title,
-      description,
-      category,
-      date,
-      time,
-      location,
-      price: priceNum,
-      availableSeats: capacityNum,
-      totalSeats: capacityNum,
-      image: selectedImage,
-      organizerName: 'Kelaniya Student Council',
-      featured: false,
-    });
+    try {
+      await EventService.createEvent({
+        title,
+        description,
+        category,
+        date,
+        time,
+        location,
+        price: priceNum,
+        totalSeats: capacityNum,
+        image: selectedImage,
+      });
+    } catch (err) {
+      showMessage('Could Not Publish Event', getErrorMessage(err));
+      return;
+    } finally {
+      setSaving(false);
+    }
 
-    setSaving(false);
-    Alert.alert('Event Published! 🎉', 'Your event has been successfully listed on EventHub.', [
-      { text: 'View Events', onPress: () => router.back() },
-    ]);
+    await showMessage(
+      'Event Published! 🎉',
+      'Your event has been successfully listed on EventHub.',
+      'View Events'
+    );
+    router.back();
   };
 
   return (
@@ -117,7 +125,7 @@ export default function AddEventScreen() {
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Category *</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
-            {CATEGORIES.filter((c) => c !== 'All').map((cat) => {
+            {EVENT_CATEGORIES.map((cat) => {
               const isSelected = category === cat;
               return (
                 <TouchableOpacity

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
@@ -9,11 +9,13 @@ import { AppCard } from '../../src/components/common/AppCard';
 import { useAuth } from '../../src/context/AuthContext';
 import { Validation } from '../../src/utils/validation';
 import { UserRole } from '../../src/types';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const { register } = useAuth();
 
   const [fullName, setFullName] = useState('');
@@ -67,20 +69,15 @@ export default function RegisterScreen() {
         email: email.trim(),
         password: password,
         role: role,
-        phone: phone.trim() || '+94 77 000 0000',
+        phone: phone.trim() || undefined,
       });
 
-      Alert.alert(
+      await showMessage(
         'Account Created! 🎉',
         `Welcome to EventHub, ${fullName.trim()}! Your ${
           role === 'organizer' ? 'Organizer' : 'Student'
         } account is ready.`,
-        [
-          {
-            text: 'Continue to App',
-            onPress: () => router.replace('/(tabs)'),
-          },
-        ]
+        'Continue to App'
       );
     } catch (err: any) {
       setErrors((prev) => ({
@@ -227,7 +224,7 @@ export default function RegisterScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>Already have an account? </Text>
-        <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
+        <TouchableOpacity onPress={() => router.push({ pathname: '/(auth)/login', params: { returnTo } })}>
           <Text style={styles.linkText}>Sign In</Text>
         </TouchableOpacity>
       </View>

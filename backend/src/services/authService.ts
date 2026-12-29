@@ -64,7 +64,7 @@ export const AuthService = {
         name: dto.name.trim(),
         email: normalizedEmail,
         password: hashedPassword,
-        phone: dto.phone?.trim() || '+94 77 000 0000',
+        phone: dto.phone?.trim() || null,
         role: dto.role || 'student',
         faculty:
           dto.faculty ||
@@ -135,7 +135,7 @@ export const AuthService = {
       data: {
         ...(updates.name && { name: updates.name.trim() }),
         ...(updates.email && { email: updates.email.trim().toLowerCase() }),
-        ...(updates.phone && { phone: updates.phone.trim() }),
+        ...(updates.phone !== undefined && { phone: updates.phone.trim() || null }),
         ...(updates.faculty !== undefined && { faculty: updates.faculty }),
         ...(updates.bio !== undefined && { bio: updates.bio }),
       },

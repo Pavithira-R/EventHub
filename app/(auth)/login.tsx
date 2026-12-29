@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppInput } from '../../src/components/common/AppInput';
@@ -8,11 +8,13 @@ import { AppButton } from '../../src/components/common/AppButton';
 import { AppCard } from '../../src/components/common/AppCard';
 import { useAuth } from '../../src/context/AuthContext';
 import { Validation } from '../../src/utils/validation';
+import { showMessage } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const { login } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -44,9 +46,6 @@ export default function LoginScreen() {
         email: email.trim(),
         password: password,
       });
-
-      // Navigate to main application area
-      router.replace('/(tabs)');
     } catch (err: any) {
       setErrors((prev) => ({
         ...prev,
@@ -122,7 +121,7 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={styles.forgotBtn}
           onPress={() =>
-            Alert.alert(
+            showMessage(
               'Reset Password',
               'A password reset link will be sent to your university email address in later phases.'
             )
@@ -162,7 +161,7 @@ export default function LoginScreen() {
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>Don't have an EventHub account? </Text>
-        <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
+        <TouchableOpacity onPress={() => router.push({ pathname: '/(auth)/register', params: { returnTo } })}>
           <Text style={styles.linkText}>Register</Text>
         </TouchableOpacity>
       </View>

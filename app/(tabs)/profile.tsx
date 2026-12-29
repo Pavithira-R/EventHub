@@ -1,12 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { SignInPrompt } from '../../src/components/common/SignInPrompt';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { useAuth } from '../../src/context/AuthContext';
+import { confirmAction } from '../../src/utils/dialogs';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
@@ -14,30 +16,24 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, isOrganizer, logout } = useAuth();
 
-  const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out of EventHub?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-          router.replace('/(auth)/welcome');
-        },
-      },
-    ]);
+  const handleLogout = async () => {
+    const confirmed = await confirmAction({
+      title: 'Sign Out',
+      message: 'Are you sure you want to sign out of EventHub?',
+      confirmText: 'Sign Out',
+    });
+    if (!confirmed) return;
+
+    await logout();
+    router.replace('/(auth)/welcome');
   };
 
   if (!user) {
     return (
-      <ScreenContainer style={styles.center}>
-        <Text style={styles.notLoggedInText}>No active user session.</Text>
-        <AppButton
-          title="Sign In"
-          onPress={() => router.replace('/(auth)/welcome')}
-          style={styles.signInBtn}
-        />
-      </ScreenContainer>
+      <SignInPrompt
+        title="Your Profile"
+        description="Sign in to see your account details and edit your profile."
+      />
     );
   }
 
@@ -158,18 +154,6 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Spacing.xl,
-  },
-  notLoggedInText: {
-    ...Typography.body,
-    marginBottom: Spacing.md,
-  },
-  signInBtn: {
-    minWidth: 150,
-  },
   content: {
     padding: Spacing.md,
     paddingBottom: Spacing.xxl,

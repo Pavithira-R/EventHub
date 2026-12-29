@@ -1,38 +1,67 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, Image, ScrollView, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { EventService } from '../../src/services/eventService';
+import { useAuth } from '../../src/context/AuthContext';
 import { EventItem } from '../../src/types';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function EventDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const [event, setEvent] = useState<EventItem | undefined>(undefined);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function loadEvent() {
-      if (id) {
-        const found = await EventService.getEventById(id);
-        setEvent(found);
-      }
-      setLoading(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadEvent = useCallback(async () => {
+    try {
+      setEvent(id ? await EventService.getEventById(id) : undefined);
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
-    loadEvent();
+    setLoading(false);
   }, [id]);
+
+  // Reload whenever the screen is shown, so the free seats are up to date
+  useFocusEffect(
+    useCallback(() => {
+      loadEvent();
+    }, [loadEvent])
+  );
+
+  const handleBook = () => {
+    const bookingPath = `/event/book?id=${id}`;
+    if (isAuthenticated) {
+      router.push(bookingPath as any);
+    } else {
+      router.push({ pathname: '/(auth)/login', params: { returnTo: bookingPath } });
+    }
+  };
 
   if (loading) {
     return (
       <ScreenContainer style={styles.center}>
         <ActivityIndicator size="large" color={Colors.primary} />
+      </ScreenContainer>
+    );
+  }
+
+  if (error) {
+    return (
+      <ScreenContainer>
+        <ErrorState message={error} onRetry={loadEvent} />
       </ScreenContainer>
     );
   }
@@ -130,10 +159,11 @@ export default function EventDetailsScreen() {
           </Text>
         </View>
         <AppButton
-          title="Book Now"
+          title={event.availableSeats > 0 ? 'Book Now' : 'Sold Out'}
+          disabled={event.availableSeats <= 0}
           size="lg"
           icon={<Ionicons name="ticket-outline" size={20} color={Colors.textInverse} />}
-          onPress={() => router.push(`/event/book?id=${event.id}` as any)}
+          onPress={handleBook}
           style={styles.bookBtn}
         />
       </View>

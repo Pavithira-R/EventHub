@@ -132,9 +132,18 @@ export const EventService = {
       throw { status: 403, message: 'You can only update your own events.' };
     }
 
-    const updated = await prisma.event.update({
-      where: { id },
+    const seatChange = updates.totalSeats === undefined ? 0 : updates.totalSeats - event.totalSeats;
+    if (!Number.isInteger(seatChange) || event.totalSeats + seatChange <= 0) {
+      throw { status: 400, message: 'Total seats must be a positive integer.' };
+    }
+
+    // Booked seats stay booked, so the free seats change by the same number.
+    // Checked and saved in one statement, because bookings may arrive meanwhile.
+    const { count } = await prisma.event.updateMany({
+      where: { id, totalSeats: event.totalSeats, availableSeats: { gte: -seatChange } },
       data: {
+        totalSeats: { increment: seatChange },
+        availableSeats: { increment: seatChange },
         ...(updates.title && { title: updates.title.trim() }),
         ...(updates.description && { description: updates.description.trim() }),
         ...(updates.category && { category: updates.category.trim() }),
@@ -143,10 +152,12 @@ export const EventService = {
         ...(updates.location && { location: updates.location.trim() }),
         ...(updates.price !== undefined && { price: Number(updates.price) }),
         ...(updates.image && { image: updates.image }),
-        ...(updates.totalSeats !== undefined && { totalSeats: Number(updates.totalSeats) }),
-        ...(updates.availableSeats !== undefined && { availableSeats: Number(updates.availableSeats) }),
         ...(updates.featured !== undefined && { featured: updates.featured }),
       },
+    });
+
+    const updated = await prisma.event.findUniqueOrThrow({
+      where: { id },
       include: {
         organizer: {
           select: {
@@ -158,6 +169,14 @@ export const EventService = {
         },
       },
     });
+
+    if (count === 0) {
+      const booked = updated.totalSeats - updated.availableSeats;
+      throw {
+        status: 400,
+        message: `Total seats cannot be lower than the ${booked} seats already booked.`,
+      };
+    }
 
     return {
       ...updated,
