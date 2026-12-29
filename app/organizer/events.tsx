@@ -1,33 +1,46 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EmptyState } from '../../src/components/common/EmptyState';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { EventService } from '../../src/services/eventService';
+import { useAuth } from '../../src/context/AuthContext';
 import { EventItem } from '../../src/types';
 import { confirmAction, showMessage } from '../../src/utils/dialogs';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { Spacing, Typography } from '../../src/constants/Theme';
 
 export default function MyEventsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadEvents = async () => {
-    setLoading(true);
-    const data = await EventService.getOrganizerEvents();
-    setEvents(data);
-    setLoading(false);
-  };
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    loadEvents();
-  }, []);
+  const loadEvents = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setEvents(await EventService.getOrganizerEvents(userId));
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+    setLoading(false);
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadEvents();
+    }, [loadEvents])
+  );
 
   const handleDeleteEvent = async (event: EventItem) => {
     const confirmed = await confirmAction({
@@ -38,7 +51,12 @@ export default function MyEventsScreen() {
     });
     if (!confirmed) return;
 
-    await EventService.deleteEvent(event.id);
+    try {
+      await EventService.deleteEvent(event.id);
+    } catch (err) {
+      showMessage('Could Not Delete Event', getErrorMessage(err));
+      return;
+    }
     loadEvents();
     showMessage('Event Deleted', 'The event has been removed from EventHub.');
   };
@@ -59,6 +77,8 @@ export default function MyEventsScreen() {
 
       {loading ? (
         <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadEvents} />
       ) : events.length === 0 ? (
         <EmptyState
           icon="calendar-outline"

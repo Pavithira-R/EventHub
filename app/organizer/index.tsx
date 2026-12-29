@@ -1,33 +1,49 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
 import { AppButton } from '../../src/components/common/AppButton';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { EventService } from '../../src/services/eventService';
 import { BookingService } from '../../src/services/bookingService';
+import { useAuth } from '../../src/context/AuthContext';
 import { EventItem, OrganizerStats } from '../../src/types';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
 export default function OrganizerDashboardScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [stats, setStats] = useState<OrganizerStats | null>(null);
   const [recentEvents, setRecentEvents] = useState<EventItem[]>([]);
 
-  useEffect(() => {
-    async function loadOrganizerData() {
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    if (!userId) return;
+    try {
       const [metrics, events] = await Promise.all([
         BookingService.getOrganizerStats(),
-        EventService.getOrganizerEvents(),
+        EventService.getOrganizerEvents(userId),
       ]);
       setStats(metrics);
       setRecentEvents(events.slice(0, 3));
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
-    loadOrganizerData();
-  }, []);
+  }, [userId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDashboard();
+    }, [loadDashboard])
+  );
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>
@@ -100,6 +116,8 @@ export default function OrganizerDashboardScreen() {
           onPress={() => router.push('/organizer/events')}
         />
       </View>
+
+      {error ? <ErrorState message={error} onRetry={loadDashboard} /> : null}
 
       {recentEvents.map((event) => (
         <AppCard key={event.id} style={styles.eventItemCard}>
