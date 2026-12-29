@@ -68,7 +68,7 @@ export default function RegisterScreen() {
         email: email.trim(),
         password: password,
         role: role,
-        phone: phone.trim() || '+94 77 000 0000',
+        phone: phone.trim() || undefined,
       });
 
       await showMessage(
