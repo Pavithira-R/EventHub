@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
@@ -20,13 +20,13 @@ export default function BookingConfirmationScreen() {
     totalAmount?: string;
   }>();
 
-  const bookingRef = params.bookingRef || 'EH-BK-9182';
-  const eventTitle = params.eventTitle || 'University Hackathon & CodeFest 2026';
-  const eventDate = params.eventDate || 'Oct 25, 2026';
-  const eventTime = params.eventTime || '09:00 AM';
-  const location = params.location || 'Main Auditorium, University of Kelaniya';
-  const ticketsCount = params.ticketsCount || '2';
-  const totalAmount = params.totalAmount || 'FREE';
+  const { bookingRef, eventTitle, eventDate, eventTime, location, ticketsCount, totalAmount } =
+    params;
+
+  // Without a booking there is no ticket to show
+  if (!bookingRef) {
+    return <Redirect href="/(tabs)/my-bookings" />;
+  }
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>

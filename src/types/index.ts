@@ -65,6 +65,7 @@ export interface EventItem {
 export interface BookingItem {
   id: string;
   bookingRef: string;
+  userId: string;
   eventId: string;
   eventTitle: string;
   eventCategory?: string;
@@ -78,9 +79,8 @@ export interface BookingItem {
   customerPhone?: string;
   ticketsCount: number;
   totalAmount: number;
-  status: 'confirmed' | 'cancelled' | 'completed' | 'pending';
+  status: 'confirmed' | 'cancelled';
   isUpcoming: boolean;
-  checkedIn?: boolean;
 }
 
 export interface OrganizerStats {

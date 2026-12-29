@@ -159,7 +159,8 @@ export default function EventDetailsScreen() {
           </Text>
         </View>
         <AppButton
-          title="Book Now"
+          title={event.availableSeats > 0 ? 'Book Now' : 'Sold Out'}
+          disabled={event.availableSeats <= 0}
           size="lg"
           icon={<Ionicons name="ticket-outline" size={20} color={Colors.textInverse} />}
           onPress={handleBook}

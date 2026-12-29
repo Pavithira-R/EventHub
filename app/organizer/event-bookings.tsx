@@ -1,117 +1,126 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../src/components/common/ScreenContainer';
 import { AppCard } from '../../src/components/common/AppCard';
+import { EmptyState } from '../../src/components/common/EmptyState';
+import { ErrorState } from '../../src/components/common/ErrorState';
 import { StatusBadge } from '../../src/components/common/StatusBadge';
 import { BookingService } from '../../src/services/bookingService';
-import { showMessage } from '../../src/utils/dialogs';
+import { EventService } from '../../src/services/eventService';
+import { useAuth } from '../../src/context/AuthContext';
+import { BookingItem } from '../../src/types';
+import { getErrorMessage } from '../../src/utils/errors';
 import { Colors } from '../../src/constants/Colors';
 import { BorderRadius, Shadows, Spacing, Typography } from '../../src/constants/Theme';
 
-interface AttendeeRow {
-  bookingRef: string;
-  name: string;
-  email: string;
-  phone: string;
-  tickets: number;
-  status: 'confirmed' | 'cancelled';
-  checkedIn: boolean;
-  registeredAt: string;
-}
-
 export default function EventBookingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [attendees, setAttendees] = useState<AttendeeRow[]>([]);
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [bookings, setBookings] = useState<BookingItem[]>([]);
+  // Check-ins are not saved by the backend yet, so they last while the screen is open
+  const [checkedInIds, setCheckedInIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const loadAttendees = async () => {
-    setLoading(true);
-    const data = await BookingService.getEventAttendees();
-    setAttendees(data);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadAttendees();
-  }, [id]);
-
-  const toggleCheckIn = (index: number) => {
-    const target = attendees[index];
-    if (target.status === 'cancelled') {
-      showMessage('Cannot Check-in', 'This reservation was cancelled by the attendee.');
-      return;
+  const loadBookings = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const eventIds = id
+        ? [id]
+        : (await EventService.getOrganizerEvents(userId)).map((event) => event.id);
+      setBookings(await BookingService.getEventBookings(eventIds));
+      setError(null);
+    } catch (err) {
+      setError(getErrorMessage(err));
     }
+    setLoading(false);
+  }, [id, userId]);
 
-    const updated = [...attendees];
-    updated[index] = {
-      ...target,
-      checkedIn: !target.checkedIn,
-    };
-    setAttendees(updated);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      loadBookings();
+    }, [loadBookings])
+  );
 
-  const totalSeats = attendees.reduce((acc, curr) => acc + curr.tickets, 0);
-  const checkedInSeats = attendees
-    .filter((a) => a.checkedIn)
-    .reduce((acc, curr) => acc + curr.tickets, 0);
+  const toggleCheckIn = (bookingId: string) =>
+    setCheckedInIds((ids) =>
+      ids.includes(bookingId) ? ids.filter((i) => i !== bookingId) : [...ids, bookingId]
+    );
+
+  const countSeats = (list: BookingItem[]) =>
+    list.reduce((total, booking) => total + booking.ticketsCount, 0);
+
+  const confirmed = bookings.filter((booking) => booking.status === 'confirmed');
+  const checkedIn = confirmed.filter((booking) => checkedInIds.includes(booking.id));
 
   return (
     <ScreenContainer scrollable contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Text style={styles.title}>Attendee & Booking List</Text>
         <Text style={styles.subtitle}>
-          Event ID: {id || 'evt-101'} • Real-time attendee check-in
+          {id ? bookings[0]?.eventTitle ?? 'Bookings for this event' : 'All your events'}
         </Text>
       </View>
 
       {/* Summary KPI Bar */}
       <View style={styles.kpiContainer}>
         <View style={styles.kpiBox}>
-          <Text style={styles.kpiNumber}>{attendees.length}</Text>
+          <Text style={styles.kpiNumber}>{confirmed.length}</Text>
           <Text style={styles.kpiLabel}>Registrations</Text>
         </View>
         <View style={styles.kpiDivider} />
         <View style={styles.kpiBox}>
-          <Text style={styles.kpiNumber}>{totalSeats}</Text>
-          <Text style={styles.kpiLabel}>Total Seats</Text>
+          <Text style={styles.kpiNumber}>{countSeats(confirmed)}</Text>
+          <Text style={styles.kpiLabel}>Booked Seats</Text>
         </View>
         <View style={styles.kpiDivider} />
         <View style={styles.kpiBox}>
-          <Text style={[styles.kpiNumber, { color: Colors.success }]}>{checkedInSeats}</Text>
+          <Text style={[styles.kpiNumber, { color: Colors.success }]}>{countSeats(checkedIn)}</Text>
           <Text style={styles.kpiLabel}>Checked In</Text>
         </View>
       </View>
 
-      <Text style={styles.listHeading}>Attendee Roster ({attendees.length})</Text>
+      <Text style={styles.listHeading}>Attendee Roster ({bookings.length})</Text>
 
       {loading ? (
         <ActivityIndicator size="large" color={Colors.primary} style={styles.loader} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadBookings} />
+      ) : bookings.length === 0 ? (
+        <EmptyState
+          icon="people-outline"
+          title="No Bookings Yet"
+          description="Bookings appear here as soon as someone reserves a seat."
+        />
       ) : (
-        attendees.map((item, idx) => {
+        bookings.map((item) => {
           const isCancelled = item.status === 'cancelled';
+          const isCheckedIn = checkedInIds.includes(item.id);
 
           return (
-            <AppCard key={item.bookingRef} style={styles.attendeeCard}>
+            <AppCard key={item.id} style={styles.attendeeCard}>
               <View style={styles.cardHeader}>
                 <View style={styles.nameBlock}>
-                  <Text style={styles.customerName}>{item.name}</Text>
-                  <Text style={styles.customerEmail}>{item.email}</Text>
+                  <Text style={styles.customerName}>{item.customerName}</Text>
+                  <Text style={styles.customerEmail}>{item.customerEmail}</Text>
+                  {id ? null : <Text style={styles.customerEmail}>{item.eventTitle}</Text>}
                 </View>
 
                 <StatusBadge
                   label={
                     isCancelled
                       ? 'Cancelled'
-                      : item.checkedIn
+                      : isCheckedIn
                       ? 'Checked-In'
                       : 'Confirmed'
                   }
                   status={
                     isCancelled
                       ? 'error'
-                      : item.checkedIn
+                      : isCheckedIn
                       ? 'success'
                       : 'primary'
                   }
@@ -121,7 +130,7 @@ export default function EventBookingsScreen() {
               <View style={styles.metaRow}>
                 <View style={styles.metaItem}>
                   <Ionicons name="ticket-outline" size={14} color={Colors.primary} />
-                  <Text style={styles.metaText}>{item.tickets} Seat(s)</Text>
+                  <Text style={styles.metaText}>{item.ticketsCount} Seat(s)</Text>
                 </View>
                 <View style={styles.metaItem}>
                   <Ionicons name="pricetag-outline" size={14} color={Colors.secondaryDark} />
@@ -129,36 +138,36 @@ export default function EventBookingsScreen() {
                 </View>
                 <View style={styles.metaItem}>
                   <Ionicons name="time-outline" size={14} color={Colors.textMuted} />
-                  <Text style={styles.metaText}>{item.registeredAt}</Text>
+                  <Text style={styles.metaText}>{item.bookingDate}</Text>
                 </View>
               </View>
 
               <View style={styles.footerRow}>
                 <View style={styles.phoneBlock}>
                   <Ionicons name="call-outline" size={13} color={Colors.textSecondary} />
-                  <Text style={styles.phoneText}>{item.phone}</Text>
+                  <Text style={styles.phoneText}>{item.customerPhone || 'Not provided'}</Text>
                 </View>
 
                 {!isCancelled ? (
                   <TouchableOpacity
                     style={[
                       styles.checkInBtn,
-                      item.checkedIn && styles.checkInBtnActive,
+                      isCheckedIn && styles.checkInBtnActive,
                     ]}
-                    onPress={() => toggleCheckIn(idx)}
+                    onPress={() => toggleCheckIn(item.id)}
                   >
                     <Ionicons
-                      name={item.checkedIn ? 'checkmark-circle' : 'radio-button-off'}
+                      name={isCheckedIn ? 'checkmark-circle' : 'radio-button-off'}
                       size={16}
-                      color={item.checkedIn ? Colors.success : Colors.primary}
+                      color={isCheckedIn ? Colors.success : Colors.primary}
                     />
                     <Text
                       style={[
                         styles.checkInText,
-                        item.checkedIn && styles.checkInTextActive,
+                        isCheckedIn && styles.checkInTextActive,
                       ]}
                     >
-                      {item.checkedIn ? 'Checked In' : 'Check In'}
+                      {isCheckedIn ? 'Checked In' : 'Check In'}
                     </Text>
                   </TouchableOpacity>
                 ) : (
